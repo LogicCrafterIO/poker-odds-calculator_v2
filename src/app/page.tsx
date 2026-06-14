@@ -153,8 +153,8 @@ function ResultBar({ label, value, color, max }: { label: string; value: number;
   return (
     <div className="space-y-1">
       <div className="flex justify-between text-sm">
-        <span className="font-medium">{label}</span>
-        <span className="font-bold">{(value * 100).toFixed(1)}%</span>
+        <span className="font-medium text-white">{label}</span>
+        <span className="font-bold text-white">{(value * 100).toFixed(1)}%</span>
       </div>
       <div className="h-3 bg-muted rounded-full overflow-hidden">
         <div
@@ -652,7 +652,7 @@ export default function Home() {
         {displayResult && (
           <UICard className="p-6 bg-zinc-900/80 border-zinc-800 space-y-5">
             <div className="text-center mb-2">
-              <h2 className="text-lg font-bold">Equity Results</h2>
+              <h2 className="text-lg font-bold text-white">Equity Results</h2>
               {isRunning && progress && (
                 <p className="text-xs text-zinc-500">{progress.completed.toLocaleString()} / {progress.total.toLocaleString()} simulations</p>
               )}
