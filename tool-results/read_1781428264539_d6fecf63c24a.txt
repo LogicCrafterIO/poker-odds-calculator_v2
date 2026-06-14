@@ -1,0 +1,738 @@
+     1→'use client';
+     2→
+     3→import { useState, useCallback, useRef } from 'react';
+     4→import {
+     5→  type Card,
+     6→  type Suit,
+     7→  type SimulationResult,
+     8→  SUITS,
+     9→  RANKS,
+    10→  SUIT_SYMBOLS,
+    11→  RANK_DISPLAY,
+    12→  HAND_NAMES,
+    13→  isRedSuit,
+    14→  parseCard,
+    15→  cardDisplayName,
+    16→  createDeck,
+    17→  runSimulationAsync,
+    18→  type SimulationProgress,
+    19→} from '@/lib/poker-engine';
+    20→import { Button } from '@/components/ui/button';
+    21→import { Card as UICard } from '@/components/ui/card';
+    22→
+    23→// ===== Card Visual Component =====
+    24→function CardVisual({
+    25→  card,
+    26→  onClick,
+    27→  isSelected,
+    28→  size = 'md',
+    29→}: {
+    30→  card?: Card;
+    31→  onClick?: () => void;
+    32→  isSelected?: boolean;
+    33→  size?: 'sm' | 'md' | 'lg';
+    34→}) {
+    35→  const sizeClasses = {
+    36→    sm: 'w-10 h-14 text-xs',
+    37→    md: 'w-14 h-20 text-sm',
+    38→    lg: 'w-16 h-[4.5rem] text-base',
+    39→  };
+    40→
+    41→  if (!card) {
+    42→    return (
+    43→      <div
+    44→        className={`${sizeClasses[size]} rounded-lg border-2 border-dashed border-muted-foreground/30 flex items-center justify-center bg-muted/30 cursor-pointer hover:border-muted-foreground/60 hover:bg-muted/50 transition-all`}
+    45→        onClick={onClick}
+    46→      >
+    47→        <span className="text-muted-foreground/50 text-lg">+</span>
+    48→      </div>
+    49→    );
+    50→  }
+    51→
+    52→  const { rank, suit } = parseCard(card);
+    53→  const isRed = isRedSuit(suit);
+    54→
+    55→  return (
+    56→    <button
+    57→      onClick={onClick}
+    58→      className={`
+    59→        ${sizeClasses[size]} rounded-lg border-2 flex flex-col items-center justify-center font-bold transition-all
+    60→        ${isSelected
+    61→          ? 'border-yellow-400 bg-yellow-50 ring-2 ring-yellow-300 dark:bg-yellow-950/30'
+    62→          : isRed
+    63→            ? 'border-red-200 bg-white hover:border-red-400 hover:shadow-md dark:bg-zinc-900 dark:border-red-900 dark:hover:border-red-600'
+    64→            : 'border-zinc-300 bg-white hover:border-zinc-500 hover:shadow-md dark:bg-zinc-900 dark:border-zinc-700 dark:hover:border-zinc-500'
+    65→        }
+    66→        relative select-none
+    67→      `}
+    68→    >
+    69→      <span className={`leading-none ${isRed ? 'text-red-600 dark:text-red-400' : 'text-zinc-800 dark:text-zinc-200'}`}>
+    70→        {RANK_DISPLAY[rank]}
+    71→      </span>
+    72→      <span className={`leading-none ${isRed ? 'text-red-600 dark:text-red-400' : 'text-zinc-800 dark:text-zinc-200'}`}>
+    73→        {SUIT_SYMBOLS[suit]}
+    74→      </span>
+    75→    </button>
+    76→  );
+    77→}
+    78→
+    79→// ===== Card Selector Grid =====
+    80→function CardSelectorGrid({
+    81→  usedCards,
+    82→  onSelect,
+    83→  selectedSlot,
+    84→}: {
+    85→  usedCards: Set<Card>;
+    86→  onSelect: (card: Card) => void;
+    87→  selectedSlot: string | null;
+    88→}) {
+    89→  const allCards = createDeck();
+    90→
+    91→  return (
+    92→    <div className="space-y-2">
+    93→      <div className="flex items-center justify-between mb-1">
+    94→        <h3 className="text-sm font-semibold text-foreground/70">Select a Card</h3>
+    95→        <span className="text-xs text-muted-foreground">{52 - usedCards.size} remaining</span>
+    96→      </div>
+    97→      {SUITS.map(suit => (
+    98→        <div key={suit} className="flex gap-1">
+    99→          <span className={`w-6 flex items-center justify-center text-sm ${isRedSuit(suit) ? 'text-red-500' : 'text-zinc-600 dark:text-zinc-400'}`}>
+   100→            {SUIT_SYMBOLS[suit]}
+   101→          </span>
+   102→          {RANKS.map(rank => {
+   103→            const card = `${rank}${suit}` as Card;
+   104→            const isUsed = usedCards.has(card);
+   105→            return (
+   106→              <button
+   107→                key={card}
+   108→                disabled={isUsed || !selectedSlot}
+   109→                onClick={() => onSelect(card)}
+   110→                className={`
+   111→                  flex-1 min-w-0 h-8 rounded text-xs font-semibold transition-all
+   112→                  ${isUsed
+   113→                    ? 'bg-muted/30 text-muted-foreground/30 cursor-not-allowed line-through'
+   114→                    : selectedSlot
+   115→                      ? isRedSuit(suit)
+   116→                        ? 'bg-red-50 text-red-700 hover:bg-red-100 hover:shadow dark:bg-red-950/30 dark:text-red-400 dark:hover:bg-red-950/50 cursor-pointer'
+   117→                        : 'bg-zinc-100 text-zinc-800 hover:bg-zinc-200 hover:shadow dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 cursor-pointer'
+   118→                      : 'bg-muted/20 text-muted-foreground/40 cursor-default'
+   119→                  }
+   120→                `}
+   121→              >
+   122→                {RANK_DISPLAY[rank]}
+   123→              </button>
+   124→            );
+   125→          })}
+   126→        </div>
+   127→      ))}
+   128→    </div>
+   129→  );
+   130→}
+   131→
+   132→// ===== Slot types =====
+   133→type SlotType = 'player' | 'community' | 'opponent';
+   134→
+   135→interface CardSlot {
+   136→  type: SlotType;
+   137→  index: number;
+   138→  opponentIndex?: number;
+   139→}
+   140→
+   141→function slotKey(slot: CardSlot): string {
+   142→  if (slot.type === 'opponent' && slot.opponentIndex !== undefined) {
+   143→    return `opp-${slot.opponentIndex}-${slot.index}`;
+   144→  }
+   145→  return `${slot.type}-${slot.index}`;
+   146→}
+   147→
+   148→// ===== Result Bar =====
+   149→function ResultBar({ label, value, color, max }: { label: string; value: number; color: string; max: number }) {
+   150→  const pct = max > 0 ? (value / max) * 100 : 0;
+   151→  return (
+   152→    <div className="space-y-1">
+   153→      <div className="flex justify-between text-sm">
+   154→        <span className="font-medium">{label}</span>
+   155→        <span className="font-bold">{(value * 100).toFixed(1)}%</span>
+   156→      </div>
+   157→      <div className="h-3 bg-muted rounded-full overflow-hidden">
+   158→        <div
+   159→          className={`h-full rounded-full transition-all duration-500 ease-out ${color}`}
+   160→          style={{ width: `${pct}%` }}
+   161→        />
+   162→      </div>
+   163→    </div>
+   164→  );
+   165→}
+   166→
+   167→// ===== Main Page =====
+   168→export default function Home() {
+   169→  // State
+   170→  const [playerCards, setPlayerCards] = useState<(Card | null)[]>([null, null]);
+   171→  const [communityCards, setCommunityCards] = useState<(Card | null)[]>([null, null, null, null, null]);
+   172→  const [numOpponents, setNumOpponents] = useState(1);
+   173→  const [opponentCards, setOpponentCards] = useState<(Card | null)[][]>([[null, null]]);
+   174→  const [selectedSlot, setSelectedSlot] = useState<CardSlot | null>(null);
+   175→  const [result, setResult] = useState<SimulationResult | null>(null);
+   176→  const [isRunning, setIsRunning] = useState(false);
+   177→  const [progress, setProgress] = useState<SimulationProgress | null>(null);
+   178→  const cancelRef = useRef<(() => void) | null>(null);
+   179→
+   180→  // Computed: all used cards
+   181→  const getUsedCards = useCallback((): Set<Card> => {
+   182→    const used = new Set<Card>();
+   183→    for (const c of playerCards) if (c) used.add(c);
+   184→    for (const c of communityCards) if (c) used.add(c);
+   185→    for (const opp of opponentCards) for (const c of opp) if (c) used.add(c);
+   186→    return used;
+   187→  }, [playerCards, communityCards, opponentCards]);
+   188→
+   189→  // Clear stale results when cards change
+   190→  const clearResults = useCallback(() => {
+   191→    if (cancelRef.current) {
+   192→      cancelRef.current();
+   193→      cancelRef.current = null;
+   194→    }
+   195→    setResult(null);
+   196→    setProgress(null);
+   197→    setIsRunning(false);
+   198→  }, []);
+   199→
+   200→  // Handle card selection from grid
+   201→  const handleCardSelect = useCallback((card: Card) => {
+   202→    if (!selectedSlot) return;
+   203→    clearResults();
+   204→    const used = getUsedCards();
+   205→
+   206→    // Remove card from its current slot if it exists elsewhere
+   207→    // If this card is already used somewhere else, remove it from there first
+   208→    if (used.has(card)) {
+   209→      // Check player cards
+   210→      setPlayerCards(prev => prev.map(c => c === card ? null : c));
+   211→      // Check community cards
+   212→      setCommunityCards(prev => prev.map(c => c === card ? null : c));
+   213→      // Check opponent cards
+   214→      setOpponentCards(prev => prev.map(opp => opp.map(c => c === card ? null : c)));
+   215→    }
+   216→
+   217→    // Place card in selected slot
+   218→    if (selectedSlot.type === 'player') {
+   219→      setPlayerCards(prev => {
+   220→        const next = [...prev];
+   221→        next[selectedSlot.index] = card;
+   222→        return next;
+   223→      });
+   224→    } else if (selectedSlot.type === 'community') {
+   225→      setCommunityCards(prev => {
+   226→        const next = [...prev];
+   227→        next[selectedSlot.index] = card;
+   228→        return next;
+   229→      });
+   230→    } else if (selectedSlot.type === 'opponent' && selectedSlot.opponentIndex !== undefined) {
+   231→      setOpponentCards(prev => {
+   232→        const next = prev.map(o => [...o]);
+   233→        next[selectedSlot.opponentIndex!][selectedSlot.index] = card;
+   234→        return next;
+   235→      });
+   236→    }
+   237→
+   238→    // Auto-advance to next empty slot of same type
+   239→    if (selectedSlot.type === 'player') {
+   240→      // After placing card at selectedSlot.index, advance to next slot if available
+   241→      if (selectedSlot.index < 1) {
+   242→        setSelectedSlot({ type: 'player', index: selectedSlot.index + 1 });
+   243→      } else {
+   244→        setSelectedSlot(null);
+   245→      }
+   246→    } else if (selectedSlot.type === 'community') {
+   247→      if (selectedSlot.index < 4) {
+   248→        setSelectedSlot({ type: 'community', index: selectedSlot.index + 1 });
+   249→      } else {
+   250→        setSelectedSlot(null);
+   251→      }
+   252→    } else {
+   253→      setSelectedSlot(null);
+   254→    }
+   255→  }, [selectedSlot, getUsedCards, clearResults]);
+   256→
+   257→  // Handle slot click (to select which slot to fill)
+   258→  const handleSlotClick = useCallback((slot: CardSlot) => {
+   259→    const key1 = slotKey(slot);
+   260→    const key2 = selectedSlot ? slotKey(selectedSlot) : '';
+   261→    if (key1 === key2) {
+   262→      setSelectedSlot(null);
+   263→    } else {
+   264→      setSelectedSlot(slot);
+   265→    }
+   266→  }, [selectedSlot]);
+   267→
+   268→  // Remove a card from a slot
+   269→  const handleRemoveCard = useCallback((slot: CardSlot) => {
+   270→    clearResults();
+   271→    if (slot.type === 'player') {
+   272→      setPlayerCards(prev => { const n = [...prev]; n[slot.index] = null; return n; });
+   273→    } else if (slot.type === 'community') {
+   274→      setCommunityCards(prev => { const n = [...prev]; n[slot.index] = null; return n; });
+   275→    } else if (slot.type === 'opponent' && slot.opponentIndex !== undefined) {
+   276→      setOpponentCards(prev => {
+   277→        const n = prev.map(o => [...o]);
+   278→        n[slot.opponentIndex!][slot.index] = null;
+   279→        return n;
+   280→      });
+   281→    }
+   282→    setSelectedSlot(null);
+   283→  }, [clearResults]);
+   284→
+   285→  // Adjust opponent cards when count changes
+   286→  const adjustOpponentCount = useCallback((newCount: number) => {
+   287→    setNumOpponents(newCount);
+   288→    setOpponentCards(prev => {
+   289→      const next = [...prev];
+   290→      while (next.length < newCount) next.push([null, null]);
+   291→      while (next.length > newCount) next.pop();
+   292→      return next;
+   293→    });
+   294→  }, []);
+   295→
+   296→  // Run simulation
+   297→  const handleCalculate = useCallback(() => {
+   298→    const pCards = playerCards.filter((c): c is Card => c !== null);
+   299→    if (pCards.length !== 2) return;
+   300→
+   301→    // Cancel any previous simulation
+   302→    if (cancelRef.current) {
+   303→      cancelRef.current();
+   304→    }
+   305→
+   306→    const cCards = communityCards.filter((c): c is Card => c !== null);
+   307→    const oCards = opponentCards
+   308→      .map(opp => opp.filter((c): c is Card => c !== null))
+   309→      .filter(opp => opp.length > 0);
+   310→
+   311→    setIsRunning(true);
+   312→    setResult(null);
+   313→    setProgress(null);
+   314→
+   315→    cancelRef.current = runSimulationAsync(
+   316→      {
+   317→        playerCards: pCards,
+   318→        communityCards: cCards,
+   319→        opponentCards: oCards,
+   320→        numOpponents,
+   321→        numSimulations: 5000,
+   322→      },
+   323→      (prog) => {
+   324→        setProgress(prog);
+   325→      },
+   326→      (res) => {
+   327→        setResult(res);
+   328→        setIsRunning(false);
+   329→        setProgress(null);
+   330→        cancelRef.current = null;
+   331→      },
+   332→    );
+   333→  }, [playerCards, communityCards, opponentCards, numOpponents]);
+   334→
+   335→  // Reset all
+   336→  const handleReset = useCallback(() => {
+   337→    if (cancelRef.current) {
+   338→      cancelRef.current();
+   339→      cancelRef.current = null;
+   340→    }
+   341→    setPlayerCards([null, null]);
+   342→    setCommunityCards([null, null, null, null, null]);
+   343→    setNumOpponents(1);
+   344→    setOpponentCards([[null, null]]);
+   345→    setSelectedSlot(null);
+   346→    setResult(null);
+   347→    setIsRunning(false);
+   348→    setProgress(null);
+   349→  }, []);
+   350→
+   351→  // Quick fill random hand
+   352→  const handleRandomHand = useCallback(() => {
+   353→    if (cancelRef.current) {
+   354→      cancelRef.current();
+   355→      cancelRef.current = null;
+   356→    }
+   357→    setResult(null);
+   358→    setProgress(null);
+   359→    setIsRunning(false);
+   360→
+   361→    const deck = createDeck();
+   362→    const shuffled = [...deck].sort(() => Math.random() - 0.5);
+   363→    let idx = 0;
+   364→
+   365→    setPlayerCards([shuffled[idx++], shuffled[idx++]]);
+   366→    setCommunityCards([null, null, null, null, null]);
+   367→    setOpponentCards(prev => prev.map(() => [null, null] as (Card | null)[]));
+   368→    setSelectedSlot({ type: 'community', index: 0 });
+   369→  }, []);
+   370→
+   371→  const playerReady = playerCards.filter(c => c !== null).length === 2;
+   372→  const usedCards = getUsedCards();
+   373→
+   374→  // Determine if a slot is currently selected
+   375→  const isSlotSelected = (slot: CardSlot) => {
+   376→    if (!selectedSlot) return false;
+   377→    return slotKey(slot) === slotKey(selectedSlot);
+   378→  };
+   379→
+   380→  // Get the card for a slot
+   381→  const getCardForSlot = (slot: CardSlot): Card | null => {
+   382→    if (slot.type === 'player') return playerCards[slot.index];
+   383→    if (slot.type === 'community') return communityCards[slot.index];
+   384→    if (slot.type === 'opponent' && slot.opponentIndex !== undefined) {
+   385→      return opponentCards[slot.opponentIndex]?.[slot.index] ?? null;
+   386→    }
+   387→    return null;
+   388→  };
+   389→
+   390→  // Effective result for display (use progress if running, or final result)
+   391→  const displayResult = progress ?? result;
+   392→
+   393→  return (
+   394→    <div className="min-h-screen bg-gradient-to-br from-zinc-950 via-zinc-900 to-zinc-950 text-zinc-100">
+   395→      {/* Header */}
+   396→      <header className="border-b border-zinc-800 bg-zinc-950/80 backdrop-blur-sm sticky top-0 z-50">
+   397→        <div className="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between">
+   398→          <div className="flex items-center gap-3">
+   399→            <div className="w-9 h-9 rounded-lg bg-emerald-600 flex items-center justify-center text-white font-bold text-lg">
+   400→              ♠
+   401→            </div>
+   402→            <div>
+   403→              <h1 className="text-lg font-bold tracking-tight">Poker Odds Calculator</h1>
+   404→              <p className="text-xs text-zinc-500">Texas Hold&apos;em Equity</p>
+   405→            </div>
+   406→          </div>
+   407→          <div className="flex items-center gap-2">
+   408→            <Button
+   409→              variant="ghost"
+   410→              size="sm"
+   411→              onClick={handleRandomHand}
+   412→              className="text-zinc-400 hover:text-white"
+   413→            >
+   414→              🎲 Random
+   415→            </Button>
+   416→            <Button
+   417→              variant="ghost"
+   418→              size="sm"
+   419→              onClick={handleReset}
+   420→              className="text-zinc-400 hover:text-white"
+   421→            >
+   422→              ↺ Reset
+   423→            </Button>
+   424→          </div>
+   425→        </div>
+   426→      </header>
+   427→
+   428→      <main className="max-w-5xl mx-auto px-4 py-6 space-y-6">
+   429→        {/* Your Hand */}
+   430→        <section>
+   431→          <div className="flex items-center gap-2 mb-3">
+   432→            <h2 className="text-sm font-semibold text-emerald-400 uppercase tracking-wider">Your Hand</h2>
+   433→            <span className="text-xs text-zinc-500">(select 2 cards)</span>
+   434→          </div>
+   435→          <div className="flex gap-3">
+   436→            {playerCards.map((card, i) => {
+   437→              const slot: CardSlot = { type: 'player', index: i };
+   438→              const isSelected = isSlotSelected(slot);
+   439→              return (
+   440→                <div key={i} className="relative group">
+   441→                  <div
+   442→                    onClick={() => card ? handleRemoveCard(slot) : handleSlotClick(slot)}
+   443→                    className={`
+   444→                      w-16 h-[4.5rem] rounded-xl border-2 flex flex-col items-center justify-center font-bold transition-all cursor-pointer
+   445→                      ${isSelected
+   446→                        ? 'border-emerald-400 bg-emerald-950/30 ring-2 ring-emerald-400/30'
+   447→                        : card
+   448→                          ? isRedSuit(parseCard(card!).suit)
+   449→                            ? 'border-red-400/40 bg-gradient-to-br from-red-950/40 to-zinc-900 hover:border-red-400/70'
+   450→                            : 'border-zinc-600 bg-gradient-to-br from-zinc-800 to-zinc-900 hover:border-zinc-400'
+   451→                          : 'border-dashed border-zinc-600 bg-zinc-900/50 hover:border-emerald-500/50'
+   452→                      }
+   453→                    `}
+   454→                  >
+   455→                    {card ? (
+   456→                      <>
+   457→                        <span className={`text-base leading-none ${isRedSuit(parseCard(card).suit) ? 'text-red-400' : 'text-zinc-200'}`}>
+   458→                          {RANK_DISPLAY[parseCard(card).rank]}
+   459→                        </span>
+   460→                        <span className={`text-sm leading-none ${isRedSuit(parseCard(card).suit) ? 'text-red-400' : 'text-zinc-200'}`}>
+   461→                          {SUIT_SYMBOLS[parseCard(card).suit]}
+   462→                        </span>
+   463→                      </>
+   464→                    ) : (
+   465→                      <span className="text-zinc-600 text-lg">+</span>
+   466→                    )}
+   467→                  </div>
+   468→                  {card && (
+   469→                    <button
+   470→                      onClick={() => handleRemoveCard(slot)}
+   471→                      className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-zinc-700 text-zinc-300 text-xs flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity hover:bg-red-700"
+   472→                    >
+   473→                      ×
+   474→                    </button>
+   475→                  )}
+   476→                </div>
+   477→              );
+   478→            })}
+   479→          </div>
+   480→        </section>
+   481→
+   482→        {/* Community Cards */}
+   483→        <section>
+   484→          <div className="flex items-center gap-2 mb-3">
+   485→            <h2 className="text-sm font-semibold text-amber-400 uppercase tracking-wider">Community Cards</h2>
+   486→            <span className="text-xs text-zinc-500">(flop, turn, river)</span>
+   487→          </div>
+   488→          <div className="flex gap-2 flex-wrap">
+   489→            {communityCards.map((card, i) => {
+   490→              const slot: CardSlot = { type: 'community', index: i };
+   491→              const isSelected = isSlotSelected(slot);
+   492→              const label = i < 3 ? `F${i + 1}` : i === 3 ? 'Turn' : 'River';
+   493→              return (
+   494→                <div key={i} className="relative group">
+   495→                  <div className="text-[10px] text-zinc-600 text-center mb-0.5">{label}</div>
+   496→                  <div
+   497→                    onClick={() => card ? handleRemoveCard(slot) : handleSlotClick(slot)}
+   498→                    className={`
+   499→                      w-14 h-20 rounded-lg border-2 flex flex-col items-center justify-center font-bold transition-all cursor-pointer
+   500→                      ${isSelected
+   501→                        ? 'border-amber-400 bg-amber-950/30 ring-2 ring-amber-400/30'
+   502→                        : card
+   503→                          ? isRedSuit(parseCard(card!).suit)
+   504→                            ? 'border-red-400/40 bg-gradient-to-br from-red-950/40 to-zinc-900 hover:border-red-400/70'
+   505→                            : 'border-zinc-600 bg-gradient-to-br from-zinc-800 to-zinc-900 hover:border-zinc-400'
+   506→                          : 'border-dashed border-zinc-600 bg-zinc-900/50 hover:border-amber-500/50'
+   507→                      }
+   508→                    `}
+   509→                  >
+   510→                    {card ? (
+   511→                      <>
+   512→                        <span className={`text-sm leading-none ${isRedSuit(parseCard(card).suit) ? 'text-red-400' : 'text-zinc-200'}`}>
+   513→                          {RANK_DISPLAY[parseCard(card).rank]}
+   514→                        </span>
+   515→                        <span className={`text-xs leading-none ${isRedSuit(parseCard(card).suit) ? 'text-red-400' : 'text-zinc-200'}`}>
+   516→                          {SUIT_SYMBOLS[parseCard(card).suit]}
+   517→                        </span>
+   518→                      </>
+   519→                    ) : (
+   520→                      <span className="text-zinc-600">+</span>
+   521→                    )}
+   522→                  </div>
+   523→                  {card && (
+   524→                    <button
+   525→                      onClick={() => handleRemoveCard(slot)}
+   526→                      className="absolute -top-0.5 -right-1 w-4 h-4 rounded-full bg-zinc-700 text-zinc-300 text-[10px] flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity hover:bg-red-700"
+   527→                    >
+   528→                      ×
+   529→                    </button>
+   530→                  )}
+   531→                </div>
+   532→              );
+   533→            })}
+   534→          </div>
+   535→        </section>
+   536→
+   537→        {/* Opponents */}
+   538→        <section>
+   539→          <div className="flex items-center gap-3 mb-3">
+   540→            <h2 className="text-sm font-semibold text-red-400 uppercase tracking-wider">Opponents</h2>
+   541→            <div className="flex items-center gap-2">
+   542→              <button
+   543→                onClick={() => adjustOpponentCount(Math.max(1, numOpponents - 1))}
+   544→                className="w-7 h-7 rounded bg-zinc-800 border border-zinc-700 text-zinc-300 flex items-center justify-center hover:bg-zinc-700 transition-colors"
+   545→              >
+   546→                −
+   547→              </button>
+   548→              <span className="text-sm font-mono w-6 text-center">{numOpponents}</span>
+   549→              <button
+   550→                onClick={() => adjustOpponentCount(Math.min(9, numOpponents + 1))}
+   551→                className="w-7 h-7 rounded bg-zinc-800 border border-zinc-700 text-zinc-300 flex items-center justify-center hover:bg-zinc-700 transition-colors"
+   552→              >
+   553→                +
+   554→              </button>
+   555→            </div>
+   556→            <span className="text-xs text-zinc-500">(tap cards to set known hands)</span>
+   557→          </div>
+   558→          <div className="space-y-2">
+   559→            {opponentCards.map((opp, oppIdx) => (
+   560→              <div key={oppIdx} className="flex items-center gap-3">
+   561→                <span className="text-xs text-zinc-500 w-6">P{oppIdx + 1}</span>
+   562→                <div className="flex gap-2">
+   563→                  {opp.map((card, cardIdx) => {
+   564→                    const slot: CardSlot = { type: 'opponent', index: cardIdx, opponentIndex: oppIdx };
+   565→                    const isSelected = isSlotSelected(slot);
+   566→                    return (
+   567→                      <div key={cardIdx} className="relative group">
+   568→                        <div
+   569→                          onClick={() => card ? handleRemoveCard(slot) : handleSlotClick(slot)}
+   570→                          className={`
+   571→                            w-12 h-[4.2rem] rounded-lg border-2 flex flex-col items-center justify-center font-bold transition-all cursor-pointer
+   572→                            ${isSelected
+   573→                              ? 'border-red-400 bg-red-950/30 ring-2 ring-red-400/30'
+   574→                              : card
+   575→                                ? isRedSuit(parseCard(card!).suit)
+   576→                                  ? 'border-red-400/40 bg-gradient-to-br from-red-950/40 to-zinc-900 hover:border-red-400/70'
+   577→                                  : 'border-zinc-600 bg-gradient-to-br from-zinc-800 to-zinc-900 hover:border-zinc-400'
+   578→                                : 'border-dashed border-zinc-700 bg-zinc-900/50 hover:border-red-500/50'
+   579→                            }
+   580→                          `}
+   581→                        >
+   582→                          {card ? (
+   583→                            <>
+   584→                              <span className={`text-xs leading-none ${isRedSuit(parseCard(card).suit) ? 'text-red-400' : 'text-zinc-200'}`}>
+   585→                                {RANK_DISPLAY[parseCard(card).rank]}
+   586→                              </span>
+   587→                              <span className={`text-xs leading-none ${isRedSuit(parseCard(card).suit) ? 'text-red-400' : 'text-zinc-200'}`}>
+   588→                                {SUIT_SYMBOLS[parseCard(card).suit]}
+   589→                              </span>
+   590→                            </>
+   591→                          ) : (
+   592→                            <span className="text-zinc-700 text-sm">+</span>
+   593→                          )}
+   594→                        </div>
+   595→                        {card && (
+   596→                          <button
+   597→                            onClick={() => handleRemoveCard(slot)}
+   598→                            className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-zinc-700 text-zinc-300 text-[10px] flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity hover:bg-red-700"
+   599→                          >
+   600→                            ×
+   601→                          </button>
+   602→                        )}
+   603→                      </div>
+   604→                    );
+   605→                  })}
+   606→                </div>
+   607→              </div>
+   608→            ))}
+   609→          </div>
+   610→        </section>
+   611→
+   612→        {/* Card Selector Grid */}
+   613→        <UICard className="p-4 bg-zinc-900/80 border-zinc-800">
+   614→          <CardSelectorGrid
+   615→            usedCards={usedCards}
+   616→            onSelect={handleCardSelect}
+   617→            selectedSlot={selectedSlot ? slotKey(selectedSlot) : null}
+   618→          />
+   619→          {!selectedSlot && (
+   620→            <p className="text-center text-zinc-600 text-sm mt-3">
+   621→              Tap an empty card slot above to start selecting
+   622→            </p>
+   623→          )}
+   624→        </UICard>
+   625→
+   626→        {/* Calculate Button */}
+   627→        <div className="flex justify-center">
+   628→          <Button
+   629→            size="lg"
+   630→            disabled={!playerReady || isRunning}
+   631→            onClick={handleCalculate}
+   632→            className={`
+   633→              px-12 py-6 text-lg font-bold rounded-xl transition-all
+   634→              ${playerReady && !isRunning
+   635→                ? 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg shadow-emerald-900/50 hover:shadow-emerald-800/50'
+   636→                : 'bg-zinc-800 text-zinc-500'
+   637→              }
+   638→            `}
+   639→          >
+   640→            {isRunning
+   641→              ? `Simulating... ${progress ? Math.round(progress.completed / progress.total * 100) : 0}%`
+   642→              : playerReady
+   643→                ? '♠ Calculate Odds'
+   644→                : 'Select Your 2 Cards'
+   645→            }
+   646→          </Button>
+   647→        </div>
+   648→
+   649→        {/* Results */}
+   650→        {displayResult && (
+   651→          <UICard className="p-6 bg-zinc-900/80 border-zinc-800 space-y-5">
+   652→            <div className="text-center mb-2">
+   653→              <h2 className="text-lg font-bold">Equity Results</h2>
+   654→              {isRunning && progress && (
+   655→                <p className="text-xs text-zinc-500">{progress.completed.toLocaleString()} / {progress.total.toLocaleString()} simulations</p>
+   656→              )}
+   657→              {!isRunning && result && (
+   658→                <p className="text-xs text-zinc-500">Based on {result.totalSimulations.toLocaleString()} simulations</p>
+   659→              )}
+   660→            </div>
+   661→
+   662→            {/* Big equity number */}
+   663→            <div className="text-center">
+   664→              <div className="text-5xl font-black text-emerald-400">
+   665→                {(displayResult.win * 100).toFixed(1)}%
+   666→              </div>
+   667→              <div className="text-sm text-zinc-500 mt-1">Win Equity</div>
+   668→            </div>
+   669→
+   670→            {/* Win / Tie / Lose bars */}
+   671→            <div className="space-y-3">
+   672→              <ResultBar label="Win" value={displayResult.win} color="bg-emerald-500" max={1} />
+   673→              <ResultBar label="Tie" value={displayResult.tie} color="bg-amber-500" max={1} />
+   674→              <ResultBar label="Lose" value={displayResult.lose} color="bg-red-500" max={1} />
+   675→            </div>
+   676→
+   677→            {/* Hand Breakdown */}
+   678→            {!isRunning && result && (
+   679→              <div>
+   680→                <h3 className="text-sm font-semibold text-zinc-400 mb-2">Your Hand Distribution</h3>
+   681→                <div className="space-y-1.5">
+   682→                  {Object.entries(result.handBreakdown)
+   683→                    .sort(([, a], [, b]) => b - a)
+   684→                    .map(([hand, count]) => {
+   685→                      const pct = (count / result.totalSimulations) * 100;
+   686→                      if (pct < 0.1) return null;
+   687→                      return (
+   688→                        <div key={hand} className="flex items-center gap-3">
+   689→                          <span className="text-xs text-zinc-500 w-28 text-right shrink-0">{hand}</span>
+   690→                          <div className="flex-1 h-2 bg-zinc-800 rounded-full overflow-hidden">
+   691→                            <div
+   692→                              className="h-full bg-emerald-600/60 rounded-full transition-all duration-500"
+   693→                              style={{ width: `${pct}%` }}
+   694→                            />
+   695→                          </div>
+   696→                          <span className="text-xs text-zinc-400 w-14 text-right">{pct.toFixed(1)}%</span>
+   697→                        </div>
+   698→                      );
+   699→                    })}
+   700→                </div>
+   701→              </div>
+   702→            )}
+   703→
+   704→            {/* Quick odds reference */}
+   705→            {!isRunning && result && (
+   706→              <div className="grid grid-cols-3 gap-3 pt-2 border-t border-zinc-800">
+   707→                <div className="text-center">
+   708→                  <div className="text-xs text-zinc-500">Odds to Win</div>
+   709→                  <div className="text-sm font-bold text-emerald-400">
+   710→                    {displayResult.win > 0 ? `${(1 / displayResult.win).toFixed(1)} : 1` : '—'}
+   711→                  </div>
+   712→                </div>
+   713→                <div className="text-center">
+   714→                  <div className="text-xs text-zinc-500">Odds to Tie</div>
+   715→                  <div className="text-sm font-bold text-amber-400">
+   716→                    {displayResult.tie > 0 ? `${(1 / displayResult.tie).toFixed(1)} : 1` : '—'}
+   717→                  </div>
+   718→                </div>
+   719→                <div className="text-center">
+   720→                  <div className="text-xs text-zinc-500">Odds to Lose</div>
+   721→                  <div className="text-sm font-bold text-red-400">
+   722→                    {displayResult.lose > 0 ? `${(1 / displayResult.lose).toFixed(1)} : 1` : '—'}
+   723→                  </div>
+   724→                </div>
+   725→              </div>
+   726→            )}
+   727→          </UICard>
+   728→        )}
+   729→
+   730→        {/* Info Footer */}
+   731→        <div className="text-center text-xs text-zinc-600 py-4">
+   732→          Monte Carlo simulation with 5,000 iterations. Results approximate true probabilities.
+   733→        </div>
+   734→      </main>
+   735→    </div>
+   736→  );
+   737→}
+   738→

@@ -5,6 +5,7 @@ import {
   type Card,
   type Suit,
   type SimulationResult,
+  type HandRank,
   SUITS,
   RANKS,
   SUIT_SYMBOLS,
@@ -15,6 +16,7 @@ import {
   cardDisplayName,
   createDeck,
   runSimulationAsync,
+  getBestHand,
   type SimulationProgress,
 } from '@/lib/poker-engine';
 import { Button } from '@/components/ui/button';
@@ -700,6 +702,53 @@ export default function Home() {
                 </div>
               </div>
             )}
+
+            {/* Hands That Beat You */}
+            {!isRunning && result && result.losingHandsBreakdown && (() => {
+              const totalLosses = Object.values(result.losingHandsBreakdown).reduce((a, b) => a + b, 0);
+              if (totalLosses === 0) return null;
+              // Compute player's current best hand name from the most common hand in breakdown
+              const playerBestHand = Object.entries(result.handBreakdown)
+                .sort(([, a], [, b]) => b - a)[0]?.[0] ?? 'Unknown';
+              // Hand rank order for sorting (highest first)
+              const handRankOrder: Record<string, number> = {};
+              (Object.values(HAND_NAMES) as string[]).forEach((name, i) => { handRankOrder[name] = i; });
+              return (
+                <div className="pt-2 border-t border-zinc-800">
+                  <h3 className="text-sm font-semibold text-red-400 mb-2 flex items-center gap-2">
+                    <span>Hands That Beat You</span>
+                    <span className="text-xs text-zinc-500 font-normal">when you lose with {playerBestHand}</span>
+                  </h3>
+                  <div className="space-y-1.5">
+                    {Object.entries(result.losingHandsBreakdown)
+                      .sort(([a], [b]) => (handRankOrder[b] ?? 0) - (handRankOrder[a] ?? 0))
+                      .map(([hand, count]) => {
+                        const pct = (count / totalLosses) * 100;
+                        const lossPct = (count / result.totalSimulations) * 100;
+                        if (pct < 0.1) return null;
+                        return (
+                          <div key={hand} className="flex items-center gap-3">
+                            <span className="text-xs text-zinc-400 w-28 text-right shrink-0 font-medium">{hand}</span>
+                            <div className="flex-1 h-2 bg-zinc-800 rounded-full overflow-hidden">
+                              <div
+                                className="h-full bg-red-500/70 rounded-full transition-all duration-500"
+                                style={{ width: `${pct}%` }}
+                              />
+                            </div>
+                            <span className="text-xs text-zinc-500 w-20 text-right shrink-0">
+                              <span className="text-red-400">{pct.toFixed(1)}%</span>
+                              <span className="text-zinc-600 ml-1">({lossPct.toFixed(1)}%)</span>
+                            </span>
+                          </div>
+                        );
+                      })}
+                  </div>
+                  <p className="text-[10px] text-zinc-600 mt-2">
+                    % of losses caused by each hand &middot; (overall % of all simulations in parentheses)
+                  </p>
+                </div>
+              );
+            })()}
 
             {/* Quick odds reference */}
             {!isRunning && result && (

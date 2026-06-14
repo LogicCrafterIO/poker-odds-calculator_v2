@@ -27,6 +27,7 @@ export interface SimulationResult {
   tie: number;
   lose: number;
   handBreakdown: Record<string, number>;
+  losingHandsBreakdown: Record<string, number>; // opponent hand ranks that beat the player
   totalSimulations: number;
 }
 
@@ -306,6 +307,7 @@ export type SimulationProgress = {
   tie: number;
   lose: number;
   handBreakdown: Record<string, number>;
+  losingHandsBreakdown: Record<string, number>;
   completed: number;
   total: number;
 };
@@ -322,6 +324,7 @@ export function runSimulationAsync(
   let ties = 0;
   let losses = 0;
   const handBreakdown: Record<string, number> = {};
+  const losingHandsBreakdown: Record<string, number> = {};
   let cancelled = false;
 
   // Cards that are already dealt
@@ -362,13 +365,19 @@ export function runSimulationAsync(
 
       let playerWins = true;
       let playerTies = false;
+      let bestWinningOppHand: string | null = null;
+      let bestWinningOppRank = -1;
 
       for (const oppHand of allOpponentHands) {
         const oppBest = getBestHand([...oppHand, ...fullCommunity]);
         const cmp = compareHands(playerHand, oppBest);
         if (cmp < 0) {
           playerWins = false;
-          break;
+          // Track the best (highest) opponent hand that beat the player
+          if (oppBest.rank > bestWinningOppRank) {
+            bestWinningOppRank = oppBest.rank;
+            bestWinningOppHand = HAND_NAMES[oppBest.rank];
+          }
         } else if (cmp === 0) {
           playerTies = true;
         }
@@ -376,6 +385,10 @@ export function runSimulationAsync(
 
       if (!playerWins) {
         losses++;
+        // Record which hand beat the player
+        if (bestWinningOppHand) {
+          losingHandsBreakdown[bestWinningOppHand] = (losingHandsBreakdown[bestWinningOppHand] || 0) + 1;
+        }
       } else if (playerTies) {
         ties++;
       } else {
@@ -390,6 +403,7 @@ export function runSimulationAsync(
       tie: ties / completed,
       lose: losses / completed,
       handBreakdown: { ...handBreakdown },
+      losingHandsBreakdown: { ...losingHandsBreakdown },
       completed,
       total: numSimulations,
     });
@@ -402,6 +416,7 @@ export function runSimulationAsync(
         tie: ties / numSimulations,
         lose: losses / numSimulations,
         handBreakdown: { ...handBreakdown },
+        losingHandsBreakdown: { ...losingHandsBreakdown },
         totalSimulations: numSimulations,
       });
     }
