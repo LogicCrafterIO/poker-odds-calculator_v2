@@ -364,9 +364,18 @@ export default function Home() {
     const shuffled = [...deck].sort(() => Math.random() - 0.5);
     let idx = 0;
 
-    setPlayerCards([shuffled[idx++], shuffled[idx++]]);
-    setCommunityCards([null, null, null, null, null]);
-    setOpponentCards(prev => prev.map(() => [null, null] as (Card | null)[]));
+    const playerHand = [shuffled[idx++], shuffled[idx++]] as Card[];
+    const communityCount = [0, 3, 4, 5][Math.floor(Math.random() * 4)] as 0 | 3 | 4 | 5;
+    const communityCards = Array.from({ length: 5 }, (_, i) => {
+      if (i >= communityCount) return null;
+      return shuffled[idx++] as Card;
+    });
+    const randomOpponentCount = Math.floor(Math.random() * 5) + 1;
+
+    setPlayerCards(playerHand);
+    setCommunityCards(communityCards);
+    setNumOpponents(randomOpponentCount);
+    setOpponentCards(Array.from({ length: randomOpponentCount }, () => [null, null] as (Card | null)[]));
     setSelectedSlot({ type: 'community', index: 0 });
   }, []);
 
