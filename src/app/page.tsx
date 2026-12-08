@@ -3,9 +3,7 @@
 import { useState, useCallback, useRef } from 'react';
 import {
   type Card,
-  type Suit,
   type SimulationResult,
-  type HandRank,
   SUITS,
   RANKS,
   SUIT_SYMBOLS,
@@ -13,12 +11,12 @@ import {
   HAND_NAMES,
   isRedSuit,
   parseCard,
-  cardDisplayName,
   createDeck,
   runSimulationAsync,
-  getBestHand,
   type SimulationProgress,
 } from '@/lib/poker-engine';
+import { getLearningGuide, formatOddsAgainst } from '@/lib/hand-lessons';
+import { HandLesson } from '@/components/hand-lesson';
 import { Button } from '@/components/ui/button';
 import { Card as UICard } from '@/components/ui/card';
 
@@ -381,6 +379,9 @@ export default function Home() {
 
   const playerReady = playerCards.filter(c => c !== null).length === 2;
   const usedCards = getUsedCards();
+  const knownPlayerCards = playerCards.filter((card): card is Card => card !== null);
+  const knownCommunityCards = communityCards.filter((card): card is Card => card !== null);
+  const learningGuide = getLearningGuide(knownPlayerCards, knownCommunityCards, usedCards);
 
   // Determine if a slot is currently selected
   const isSlotSelected = (slot: CardSlot) => {
@@ -675,7 +676,10 @@ export default function Home() {
               <div className="text-5xl font-black text-emerald-400">
                 {(displayResult.win * 100).toFixed(1)}%
               </div>
-              <div className="text-sm text-zinc-500 mt-1">Win Equity</div>
+              <div className="text-sm text-zinc-500 mt-1">Win Probability</div>
+              <div className="text-[11px] text-zinc-500 mt-1">
+                {((displayResult.win + displayResult.tie / 2) * 100).toFixed(1)}% pot share counting ties as half a win
+              </div>
             </div>
 
             {/* Win / Tie / Lose bars */}
@@ -684,6 +688,18 @@ export default function Home() {
               <ResultBar label="Tie" value={displayResult.tie} color="bg-amber-500" max={1} />
               <ResultBar label="Lose" value={displayResult.lose} color="bg-red-500" max={1} />
             </div>
+
+            {/* Learning guide */}
+            {!isRunning && result && (
+              <HandLesson
+                guide={learningGuide}
+                result={result}
+                numOpponents={numOpponents}
+                playerCards={knownPlayerCards}
+                communityCards={knownCommunityCards}
+                opponentHands={opponentCards}
+              />
+            )}
 
             {/* Hand Breakdown */}
             {!isRunning && result && (
@@ -763,22 +779,26 @@ export default function Home() {
             {!isRunning && result && (
               <div className="grid grid-cols-3 gap-3 pt-2 border-t border-zinc-800">
                 <div className="text-center">
-                  <div className="text-xs text-zinc-500">Odds to Win</div>
+                  <div className="text-xs text-zinc-500">Outright Win</div>
                   <div className="text-sm font-bold text-emerald-400">
-                    {displayResult.win > 0 ? `${(1 / displayResult.win).toFixed(1)} : 1` : '—'}
+                    {(displayResult.win * 100).toFixed(1)}%
                   </div>
                 </div>
                 <div className="text-center">
-                  <div className="text-xs text-zinc-500">Odds to Tie</div>
-                  <div className="text-sm font-bold text-amber-400">
-                    {displayResult.tie > 0 ? `${(1 / displayResult.tie).toFixed(1)} : 1` : '—'}
+                  <div className="text-xs text-zinc-500">Pot Share</div>
+                  <div className="text-sm font-bold text-sky-400">
+                    {((displayResult.win + displayResult.tie / 2) * 100).toFixed(1)}%
                   </div>
+                  <div className="text-[10px] text-zinc-600">win + ½ tie</div>
                 </div>
                 <div className="text-center">
-                  <div className="text-xs text-zinc-500">Odds to Lose</div>
+                  <div className="text-xs text-zinc-500">Odds Against</div>
                   <div className="text-sm font-bold text-red-400">
-                    {displayResult.lose > 0 ? `${(1 / displayResult.lose).toFixed(1)} : 1` : '—'}
+                    {displayResult.lose > 0 && displayResult.win > 0
+                      ? formatOddsAgainst(displayResult.lose / displayResult.win)
+                      : '—'}
                   </div>
+                  <div className="text-[10px] text-zinc-600">lose ÷ win</div>
                 </div>
               </div>
             )}
@@ -787,7 +807,7 @@ export default function Home() {
 
         {/* Info Footer */}
         <div className="text-center text-xs text-zinc-600 py-4">
-          Monte Carlo simulation with 5,000 iterations. Results approximate true probabilities.
+          Headline equity uses a 5,000-deal Monte Carlo simulation. The Learn panel solves every deal exactly when the spot is small enough.
         </div>
       </main>
     </div>
